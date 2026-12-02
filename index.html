@@ -37,6 +37,7 @@ button:hover{border-color:var(--accent);color:var(--accent)}
 .types{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:200px}
 .chip{background:var(--accent-soft);border-radius:999px;padding:7px 15px;font-size:.9rem}
 .chip b{margin-left:6px;color:var(--accent)}
+.chip.nm{background:transparent;border:1px solid var(--line)}
 .empty{color:var(--muted);font-size:.9rem}
 .err{color:#d93025;font-size:.92rem}
 .foot{text-align:center;color:var(--muted);font-size:.8rem;margin-top:18px}
@@ -61,6 +62,11 @@ button:hover{border-color:var(--accent);color:var(--accent)}
     <div class="actions"><button id="paste">Tempel dari clipboard</button><button id="clear">Hapus</button></div>
   </section>
   <section class="card result" id="out"></section>
+  <section class="card" id="byname" style="display:none">
+    <div class="card-h"><b>Berdasarkan nama</b><span class="hint">Setiap nama lengkap dihitung terpisah sesuai jumlahnya.</span></div>
+    <label class="hint" style="display:block;margin-bottom:10px"><input type="checkbox" id="strip"> Gabungkan nama yang hanya beda angka di akhir (mis. "Tiang 1", "Tiang 2" → "Tiang")</label>
+    <div class="types" id="names"></div>
+  </section>
   <div class="foot">Diproses langsung di browser Anda · data tidak dikirim ke server</div>
 </main>
 <script>
@@ -79,11 +85,28 @@ button:hover{border-color:var(--accent);color:var(--accent)}
     if(q("Track"))t.push("Track");
     return t.length?t.join(" + "):"Tanpa geometri";
   }
+  function esc(t){return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+  function nameOf(pm){
+    var n="";
+    for(var i=0;i<pm.childNodes.length;i++){var e=pm.childNodes[i];if(e.nodeType===1&&e.localName==="name"){n=e.textContent;break}}
+    n=n.replace(/\s+/g," ").trim();
+    if(document.getElementById("strip").checked)n=n.replace(/[\s\-_.#:()\[\]]*\d+[\s\-_.#:()\[\]]*$/,"").trim();
+    return n||"(Tanpa nama)";
+  }
+  function showNames(pms){
+    var box=document.getElementById("byname"),el=document.getElementById("names");
+    if(!pms||!pms.length){box.style.display="none";el.innerHTML="";return}
+    var c={},lab={};
+    pms.forEach(function(p){var n=nameOf(p),k=n.toLowerCase();if(!(k in c)){c[k]=0;lab[k]=n}c[k]++});
+    el.innerHTML=Object.keys(c).sort(function(a,b){return c[b]-c[a]||lab[a].localeCompare(lab[b],undefined,{numeric:true})}).map(function(k){return '<span class="chip nm">'+esc(lab[k])+'<b>'+c[k]+'</b></span>'}).join("");
+    box.style.display="";
+  }
   function run(){
     var s=ta.value.trim();
-    if(!s){show(0,'<span class="empty">Hasil akan muncul di sini setelah KML ditempel.</span>');return}
+    if(!s){show(0,'<span class="empty">Hasil akan muncul di sini setelah KML ditempel.</span>');showNames(null);return}
     var doc=new DOMParser().parseFromString(s,"text/xml");
     if(doc.getElementsByTagName("parsererror").length){
+      showNames(null);
       var m=s.match(/<(?:\w+:)?Placemark[\s>]/g);
       show(m?m.length:0,'<span class="err">KML tidak valid atau terpotong.'+(m?" Angka di samping hanya perkiraan kasar.":"")+'</span>');
       return;
@@ -91,9 +114,11 @@ button:hover{border-color:var(--accent);color:var(--accent)}
     var pms=Array.prototype.slice.call(doc.getElementsByTagNameNS("*","Placemark"));
     var c={};pms.forEach(function(p){var t=typeOf(p);c[t]=(c[t]||0)+1});
     var chips=Object.keys(c).sort(function(a,b){return c[b]-c[a]}).map(function(k){return '<span class="chip">'+k+'<b>'+c[k]+'</b></span>'}).join("");
+    showNames(pms);
     show(pms.length,chips||'<span class="empty">Tidak ada Placemark ditemukan.</span>');
   }
   ta.addEventListener("input",run);
+  document.getElementById("strip").addEventListener("change",run);
   document.getElementById("clear").addEventListener("click",function(){ta.value="";run();ta.focus()});
   document.getElementById("paste").addEventListener("click",function(){
     try{navigator.clipboard.readText().then(function(t){ta.value=t;run()},function(){ta.focus()})}catch(e){ta.focus()}
